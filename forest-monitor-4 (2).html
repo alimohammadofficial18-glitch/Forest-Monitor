@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌲 Forest Guard — Real-Time Deforestation Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --bg: #0a0f0a;
+    --surface: #111a11;
+    --card: #162016;
+    --border: #1e3020;
+    --accent: #22c55e;
+    --accent2: #86efac;
+    --warn: #f97316;
+    --danger: #ef4444;
+    --text: #d1fae5;
+    --muted: #6b7280;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(34,197,94,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34,197,94,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(10,15,10,0.95);
+    backdrop-filter: blur(10px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 40px;
+    height: 40px;
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    box-shadow: 0 0 20px rgba(34,197,94,0.3);
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px rgba(34,197,94,0.3); }
+    50% { box-shadow: 0 0 40px rgba(34,197,94,0.6); }
+  }
+
+  .logo h1 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+
+  .logo span {
+    font-size: 11px;
+    color: var(--muted);
+    display: block;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(34,197,94,0.1);
+    border: 1px solid rgba(34,197,94,0.3);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-size: 11px;
+    color: var(--accent2);
+    letter-spacing: 1px;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  .main {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    height: calc(100vh - 73px);
+  }
+
+  /* Left Panel */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .sidebar-scroll {
+    overflow-y: auto;
+    flex: 1;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+  .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  /* Region Selector */
+  .region-selector {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+
+  .region-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .region-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+    line-height: 1.4;
+  }
+
+  .region-btn:hover {
+    border-color: var(--accent);
+    background: rgba(34,197,94,0.05);
+    color: var(--accent2);
+  }
+
+  .region-btn.active {
+    border-color: var(--accent);
+    background: rgba(34,197,94,0.12);
+    color: var(--accent);
+  }
+
+  .region-flag { font-size: 16px; display: block; margin-bottom: 2px; }
+
+  /* Stats Cards */
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .stat-card.warn::after { background: var(--warn); }
+  .stat-card.danger::after { background: var(--danger); }
+
+  .stat-val {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .stat-card.warn .stat-val { color: var(--warn); }
+  .stat-card.danger .stat-val { color: var(--danger); }
+
+  .stat-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* Alerts */
+  .alerts-panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .alerts-header {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .alert-count {
+    background: var(--danger);
+    color: white;
+    border-radius: 100px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .alert-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    cursor: pointer;
+    transition: background 0.15s;
+    animation: slide-in 0.4s ease;
+  }
+
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .alert-item:hover { background: rgba(34,197,94,0.03); }
+  .alert-item:last-child { border-bottom: none; }
+
+  .alert-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .alert-icon.high { background: rgba(239,68,68,0.15); }
+  .alert-icon.med { background: rgba(249,115,22,0.15); }
+  .alert-icon.low { background: rgba(234,179,8,0.15); }
+
+  .alert-body { flex: 1; min-width: 0; }
+  .alert-loc { font-size: 12px; color: var(--text); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .alert-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .alert-sev {
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .alert-sev.high { background: rgba(239,68,68,0.15); color: #ef4444; }
+  .alert-sev.med { background: rgba(249,115,22,0.15); color: #f97316; }
+  .alert-sev.low { background: rgba(234,179,8,0.15); color: #eab308; }
+
+  /* AI Analysis */
+  .ai-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .ai-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ai-badge {
+    font-size: 9px;
+    background: rgba(34,197,94,0.15);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 2px 6px;
+    letter-spacing: 1px;
+  }
+
+  .ai-content {
+    padding: 14px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text);
+    min-height: 80px;
+  }
+
+  .ai-content.loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .analyze-btn {
+    display: block;
+    width: calc(100% - 28px);
+    margin: 0 14px 14px;
+    padding: 10px;
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .analyze-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 20px rgba(34,197,94,0.3);
+  }
+
+  .analyze-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* Map Area */
+  .map-area {
+    position: relative;
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+    background: #0d1a0d;
+  }
+
+  .map-overlay {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    gap: 10px;
+    z-index: 1000;
+    pointer-events: none;
+  }
+
+  .map-label {
+    background: rgba(10,15,10,0.9);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    backdrop-filter: blur(10px);
+    pointer-events: all;
+  }
+
+  .layer-toggle {
+    display: flex;
+    gap: 6px;
+    background: rgba(10,15,10,0.9);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    pointer-events: all;
+    backdrop-filter: blur(10px);
+  }
+
+  .layer-btn {
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .layer-btn.active {
+    background: var(--accent);
+    color: #000;
+  }
+
+  /* Legend */
+  .map-legend {
+    position: absolute;
+    bottom: 30px;
+    right: 16px;
+    z-index: 1000;
+    background: rgba(10,15,10,0.92);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    backdrop-filter: blur(10px);
+    font-size: 11px;
+  }
+
+  .legend-title {
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-size: 10px;
+    margin-bottom: 8px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    color: var(--text);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  /* Coordinate input */
+  .coord-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .coord-input {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .coord-input:focus { border-color: var(--accent); }
+  .coord-input::placeholder { color: var(--muted); }
+
+  .fetch-btn {
+    width: 100%;
+    padding: 9px;
+    background: transparent;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+
+  .fetch-btn:hover {
+    background: rgba(34,197,94,0.1);
+  }
+
+  .gee-note {
+    font-size: 10px;
+    color: var(--muted);
+    padding: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    line-height: 1.6;
+    border-left: 3px solid var(--accent);
+  }
+
+  /* Custom Leaflet styles */
+  .leaflet-container { background: #0d1a0d; }
+
+  .custom-marker {
+    background: transparent;
+    border: none;
+  }
+
+  .marker-pulse {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    position: relative;
+  }
+
+  .marker-pulse::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    opacity: 0.4;
+    animation: ripple 2s ease-out infinite;
+  }
+
+  @keyframes ripple {
+    0% { transform: scale(1); opacity: 0.4; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+
+  .leaflet-popup-content-wrapper {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+
+  .leaflet-popup-tip { background: var(--card); }
+  .leaflet-popup-close-button { color: var(--muted) !important; }
+
+  .popup-title { font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .popup-row { display: flex; justify-content: space-between; gap: 16px; margin-top: 4px; font-size: 11px; }
+  .popup-key { color: var(--muted); }
+  .popup-val { color: var(--text); }
+  .popup-sev { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; letter-spacing: 1px; margin-top: 6px; }
+
+  .ghotki-tooltip {
+    background: rgba(10,15,10,0.92) !important;
+    border: 1px solid var(--accent) !important;
+    color: var(--accent2) !important;
+    font-family: var(--font-mono) !important;
+    font-size: 11px !important;
+    border-radius: 6px !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4) !important;
+  }
+
+  .leaflet-tooltip-top.ghotki-tooltip::before {
+    border-top-color: var(--accent) !important;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌲</div>
+    <div>
+      <h1>Forest Guard</h1>
+      <span>Realtime Deforestation Monitor</span>
+    </div>
+  </div>
+  <div style="text-align:right; line-height:1.4;">
+    <div style="font-size:10px; color:var(--muted); letter-spacing:1px; text-transform:uppercase;">Assigned By</div>
+    <div style="font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--accent2);">Sardar Mohammad Bux Khan Mahar</div>
+    <div style="font-size:10px; color:var(--muted); letter-spacing:1px;">🌾 Agriculture Minister — Sindh, Pakistan</div>
+  </div>
+  <div class="status-pill">
+    <div class="status-dot"></div>
+    LIVE MONITORING
+  </div>
+</header>
+
+<div class="main">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-scroll">
+
+      <!-- Region Select -->
+      <div class="region-selector">
+        <div class="section-label">🌍 Region Select</div>
+        <div class="region-grid">
+          <button class="region-btn active" data-lat="28.0" data-lng="69.8" data-zoom="9" data-name="Ghotki Sindh">
+            <span class="region-flag">🌿</span>Ghotki, Sindh
+          </button>
+          <button class="region-btn" data-lat="24.86" data-lng="67.01" data-zoom="10" data-name="Karachi Sindh">
+            <span class="region-flag">🏙️</span>Karachi, Sindh
+          </button>
+          <button class="region-btn" data-lat="27.70" data-lng="68.86" data-zoom="10" data-name="Sukkur Sindh">
+            <span class="region-flag">🌊</span>Sukkur, Sindh
+          </button>
+          <button class="region-btn" data-lat="25.37" data-lng="68.37" data-zoom="10" data-name="Hyderabad Sindh">
+            <span class="region-flag">🌾</span>Hyderabad, Sindh
+          </button>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div>
+        <div class="section-label">📊 Live Stats</div>
+        <div class="stats-row">
+          <div class="stat-card danger">
+            <div class="stat-val" id="stat-alerts">0</div>
+            <div class="stat-label">Active Alerts</div>
+          </div>
+          <div class="stat-card warn">
+            <div class="stat-val" id="stat-area">0</div>
+            <div class="stat-label">km² Lost (30d)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="stat-zones">0</div>
+            <div class="stat-label">Watch Zones</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="stat-conf">0%</div>
+            <div class="stat-label">AI Confidence</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GEE Coordinates -->
+      <div>
+        <div class="section-label">🛰️ GEE Coordinates</div>
+        <div class="coord-row">
+          <input class="coord-input" id="lat" placeholder="Latitude" value="28.0" type="number" step="0.01">
+          <input class="coord-input" id="lng" placeholder="Longitude" value="69.8" type="number" step="0.01">
+        </div>
+        <button class="fetch-btn" onclick="fetchGEEData()">⬇ Fetch Satellite Data</button>
+      </div>
+
+      <div class="gee-note">
+        💡 <strong>Google Earth Engine</strong> ka real data access karne ke liye GEE Service Account API key chahiye. Ye demo simulated data + AI analysis use karta hai. Production mein <code>ee.Initialize()</code> se connect karein.
+      </div>
+
+      <!-- Active Alerts -->
+      <div class="alerts-panel">
+        <div class="alerts-header">
+          🚨 Active Alerts
+          <span class="alert-count" id="alert-badge">0</span>
+        </div>
+        <div id="alerts-list">
+          <!-- Alerts injected here -->
+        </div>
+      </div>
+
+      <!-- AI Analysis -->
+      <div class="ai-box">
+        <div class="ai-header">
+          🤖 AI Analysis
+          <span class="ai-badge">CLAUDE</span>
+        </div>
+        <div class="ai-content" id="ai-output">
+          Region select kar ke "Analyze" dabayein...
+        </div>
+        <button class="analyze-btn" id="analyze-btn" onclick="runAIAnalysis()">
+          🌿 Analyze Deforestation
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Map -->
+  <div class="map-area">
+    <div class="map-overlay">
+      <div class="map-label" id="map-region-label">🇵🇰 Ghotki, Sindh — Pakistan</div>
+      <div class="layer-toggle">
+        <button class="layer-btn active" onclick="switchBaseMap('satellite', this)">🛰️ Satellite</button>
+        <button class="layer-btn" onclick="switchBaseMap('street', this)">🗺️ Street</button>
+        <button class="layer-btn" onclick="switchBaseMap('terrain', this)">🏔️ Terrain</button>
+        <button class="layer-btn" onclick="switchBaseMap('dark', this)">🌑 Dark</button>
+      </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="map-legend">
+      <div class="legend-title">Map Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div> Critical Alert</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div> High Alert</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#eab308"></div> Medium Alert</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#22c55e; opacity:0.6"></div> Forest Zone</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#38bdf8; border-radius:2px; width:16px; height:4px; margin:3px 0"></div> Indus River</div>
+      <div class="legend-item" style="font-size:10px; color:var(--muted); margin-top:4px; border-top:1px solid var(--border); padding-top:6px">
+        🛰️ Satellite · 🗺️ Street · 🏔️ Terrain · 🌑 Dark
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────
+const REGIONS = {
+  "Ghotki Sindh": {
+    alerts: [
+      { lat: 28.00, lng: 69.81, sev: "critical", area: 312, date: "1h ago",  cause: "Illegal timber cutting — Rohri Forest" },
+      { lat: 28.13, lng: 69.95, sev: "high",     area: 185, date: "3h ago",  cause: "Agricultural land encroachment" },
+      { lat: 27.87, lng: 69.67, sev: "high",     area: 220, date: "5h ago",  cause: "Wood cutting for charcoal — Mirpur Mathelo" },
+      { lat: 28.22, lng: 70.10, sev: "medium",   area: 95,  date: "8h ago",  cause: "Riverbank tree felling — Indus Belt" },
+      { lat: 27.75, lng: 69.55, sev: "critical", area: 430, date: "12h ago", cause: "Forest fire — Ubauro area" },
+      { lat: 28.05, lng: 70.25, sev: "medium",   area: 70,  date: "1d ago",  cause: "Firewood collection — Kot Sabzal" },
+    ],
+    area: 892, confidence: 87
+  },
+  "Karachi Sindh": {
+    alerts: [
+      { lat: 24.92, lng: 67.09, sev: "critical", area: 185, date: "2h ago",  cause: "Urban encroachment — Malir Forest" },
+      { lat: 24.78, lng: 66.94, sev: "high",     area: 140, date: "4h ago",  cause: "Mangrove cutting — Korangi Creek" },
+      { lat: 24.86, lng: 67.22, sev: "high",     area: 98,  date: "6h ago",  cause: "Illegal land clearing — Hub River Road" },
+      { lat: 25.01, lng: 67.15, sev: "medium",   area: 60,  date: "10h ago", cause: "Industrial waste — Hawkes Bay trees" },
+      { lat: 24.74, lng: 67.05, sev: "critical", area: 220, date: "1d ago",  cause: "Mangrove destruction — Sandspit" },
+    ],
+    area: 543, confidence: 91
+  },
+  "Sukkur Sindh": {
+    alerts: [
+      { lat: 27.72, lng: 68.88, sev: "high",     area: 175, date: "1h ago",  cause: "Riverbank tree felling — Indus Sukkur" },
+      { lat: 27.65, lng: 68.75, sev: "critical", area: 310, date: "3h ago",  cause: "Illegal logging — Rohri Kacha forest" },
+      { lat: 27.80, lng: 69.00, sev: "medium",   area: 88,  date: "7h ago",  cause: "Charcoal production — Pano Aqil area" },
+      { lat: 27.58, lng: 68.60, sev: "high",     area: 145, date: "12h ago", cause: "Agricultural encroachment — forest belt" },
+    ],
+    area: 620, confidence: 85
+  },
+  "Hyderabad Sindh": {
+    alerts: [
+      { lat: 25.40, lng: 68.40, sev: "high",     area: 130, date: "2h ago",  cause: "Urban sprawl — Hyderabad outskirts" },
+      { lat: 25.32, lng: 68.28, sev: "critical", area: 260, date: "5h ago",  cause: "Timber cutting — Kotri forest zone" },
+      { lat: 25.45, lng: 68.52, sev: "medium",   area: 75,  date: "9h ago",  cause: "Crop land expansion — Latifabad trees" },
+      { lat: 25.25, lng: 68.35, sev: "high",     area: 165, date: "1d ago",  cause: "Firewood cutting — Qasimabad belt" },
+    ],
+    area: 480, confidence: 83
+  }
+};
+
+let currentRegion = "Ghotki Sindh";
+let map, markers = [], currentLayer = 'satellite', forestOverlays = [];
+
+// ─── MAP INIT ─────────────────────────────────────────────
+let baseLayers = {};
+let currentBaseLayer = null;
+
+function initMap() {
+  map = L.map('map', { zoomControl: false }).setView([27.0, 68.5], 7);
+
+  // 1. Satellite — Esri World Imagery (real aerial/satellite photos)
+  baseLayers.satellite = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution: '© Esri World Imagery', maxZoom: 19, opacity: 1 }
+  );
+
+  // 2. Street — OpenStreetMap standard
+  baseLayers.street = L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
+  );
+
+  // 3. Terrain — Esri World Topo Map (shows elevation, forests, rivers)
+  baseLayers.terrain = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    { attribution: '© Esri World Topo', maxZoom: 19 }
+  );
+
+  // 4. Dark (CartoDB DarkMatter) — for NDVI overlay visualization
+  baseLayers.dark = L.tileLayer(
+    'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    { attribution: '© CartoDB DarkMatter', maxZoom: 19, subdomains: 'abcd' }
+  );
+
+  // Default: satellite
+  currentBaseLayer = baseLayers.satellite;
+  currentBaseLayer.addTo(map);
+
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+  // Add GEE-style forest coverage overlay polygons
+  addForestOverlay();
+
+  // Add Ghotki district boundary
+  addGhotkiBoundary();
+
+  loadRegion("Ghotki Sindh");
+}
+
+function addGhotkiBoundary() {
+  // Approximate Ghotki District boundary polygon
+  const ghotkiBounds = [
+    [28.55, 69.20], [28.60, 69.60], [28.65, 70.00], [28.55, 70.45],
+    [28.30, 70.60], [28.00, 70.55], [27.70, 70.40], [27.50, 70.10],
+    [27.45, 69.70], [27.55, 69.35], [27.80, 69.15], [28.10, 69.05],
+    [28.40, 69.10], [28.55, 69.20]
+  ];
+
+  L.polygon(ghotkiBounds, {
+    color: '#22c55e',
+    weight: 2,
+    dashArray: '6 4',
+    fillColor: 'rgba(34,197,94,0.06)',
+    fillOpacity: 1,
+  }).addTo(map).bindTooltip('📍 Ghotki District, Sindh — Pakistan', {
+    permanent: false,
+    direction: 'top',
+    className: 'ghotki-tooltip'
+  });
+
+  // Indus River approximate line through Ghotki
+  const indusLine = [
+    [28.55, 69.78], [28.30, 69.82], [28.05, 69.85],
+    [27.80, 69.88], [27.55, 69.90]
+  ];
+  L.polyline(indusLine, {
+    color: '#38bdf8',
+    weight: 3,
+    opacity: 0.7,
+    dashArray: '1 0'
+  }).addTo(map).bindTooltip('🌊 Indus River', { direction: 'right' });
+}
+
+function addForestOverlay() {
+  // Simulate NDVI forest layer with polygon overlays
+  const forestZones = [
+    [[-6, -68], [-1, -68], [-1, -56], [-6, -56]],
+    [[-8, -62], [-4, -62], [-4, -55], [-8, -55]],
+    // Ghotki Sindh — Indus riverine forest belt
+    [[27.6, 69.4], [28.4, 69.4], [28.4, 70.4], [27.6, 70.4]],
+  ];
+  forestZones.forEach(zone => {
+    const poly = L.polygon(zone, {
+      color: 'rgba(34,197,94,0.4)',
+      fillColor: 'rgba(34,197,94,0.12)',
+      fillOpacity: 1,
+      weight: 1.5
+    }).addTo(map);
+    forestOverlays.push(poly);
+  });
+}
+
+// ─── REGION LOAD ──────────────────────────────────────────
+function loadRegion(name) {
+  currentRegion = name;
+  const data = REGIONS[name];
+  clearMarkers();
+
+  // Update stats
+  document.getElementById('stat-alerts').textContent = data.alerts.length;
+  document.getElementById('stat-area').textContent = data.area.toLocaleString();
+  document.getElementById('stat-zones').textContent = data.alerts.length + 2;
+  document.getElementById('stat-conf').textContent = data.confidence + '%';
+  document.getElementById('alert-badge').textContent = data.alerts.filter(a => a.sev === 'critical' || a.sev === 'high').length;
+
+  // Render alerts list
+  const list = document.getElementById('alerts-list');
+  list.innerHTML = '';
+  data.alerts.forEach((alert, i) => {
+    const icons = { critical: '🔴', high: '🟠', medium: '🟡', low: '🟢' };
+    const div = document.createElement('div');
+    div.className = 'alert-item';
+    div.innerHTML = `
+      <div class="alert-icon ${alert.sev === 'critical' ? 'high' : alert.sev}">${icons[alert.sev]}</div>
+      <div class="alert-body">
+        <div class="alert-loc">${alert.cause}</div>
+        <div class="alert-meta">📍 ${alert.lat.toFixed(2)}°, ${alert.lng.toFixed(2)}° · ${alert.date}</div>
+        <div class="alert-meta">🌲 ${alert.area} km² affected</div>
+      </div>
+      <span class="alert-sev ${alert.sev === 'critical' ? 'high' : alert.sev}">${alert.sev.toUpperCase()}</span>
+    `;
+    div.onclick = () => map.setView([alert.lat, alert.lng], 8);
+    list.appendChild(div);
+
+    // Add map marker
+    addAlertMarker(alert);
+  });
+
+  document.getElementById('ai-output').textContent = 'Region select kar ke "Analyze" dabayein...';
+}
+
+// ─── MARKERS ──────────────────────────────────────────────
+const sevColors = { critical: '#ef4444', high: '#f97316', medium: '#eab308', low: '#22c55e' };
+
+function addAlertMarker(alert) {
+  const color = sevColors[alert.sev];
+  const icon = L.divIcon({
+    className: 'custom-marker',
+    html: `<div style="
+      width:14px;height:14px;border-radius:50%;
+      background:${color};
+      box-shadow:0 0 0 3px ${color}44, 0 0 20px ${color}66;
+      animation:pulse-marker 1.5s ease-in-out infinite;
+    "></div>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
+  });
+
+  const marker = L.marker([alert.lat, alert.lng], { icon }).addTo(map);
+  marker.bindPopup(`
+    <div class="popup-title">🚨 ${alert.cause}</div>
+    <div class="popup-row"><span class="popup-key">Area Lost</span><span class="popup-val">${alert.area} km²</span></div>
+    <div class="popup-row"><span class="popup-key">Detected</span><span class="popup-val">${alert.date}</span></div>
+    <div class="popup-row"><span class="popup-key">Coords</span><span class="popup-val">${alert.lat.toFixed(3)}, ${alert.lng.toFixed(3)}</span></div>
+    <span class="popup-sev" style="background:${color}22;color:${color}">${alert.sev.toUpperCase()}</span>
+  `);
+  markers.push(marker);
+}
+
+function clearMarkers() {
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+}
+
+// ─── BASE MAP SWITCHER ────────────────────────────────────
+function switchBaseMap(type, btn) {
+  if (currentBaseLayer) map.removeLayer(currentBaseLayer);
+  currentBaseLayer = baseLayers[type];
+  currentBaseLayer.addTo(map);
+  // Re-add forest overlays on top
+  forestOverlays.forEach(o => o.addTo(map));
+  // Re-add markers on top
+  markers.forEach(m => m.addTo(map));
+  document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ─── GEE FETCH (Simulated) ────────────────────────────────
+function fetchGEEData() {
+  const lat = parseFloat(document.getElementById('lat').value);
+  const lng = parseFloat(document.getElementById('lng').value);
+  if (isNaN(lat) || isNaN(lng)) return;
+
+  map.setView([lat, lng], 7);
+
+  // Simulate GEE NDVI response
+  const btn = event.target;
+  btn.textContent = '⏳ Fetching...';
+  btn.disabled = true;
+
+  setTimeout(() => {
+    btn.textContent = '⬇ Fetch Satellite Data';
+    btn.disabled = false;
+
+    // Add a simulated detection at custom coords
+    const alert = {
+      lat, lng,
+      sev: ['high', 'medium', 'critical'][Math.floor(Math.random() * 3)],
+      area: Math.floor(Math.random() * 500 + 50),
+      date: 'Just now',
+      cause: 'Custom region scan'
+    };
+    addAlertMarker(alert);
+
+    const color = sevColors[alert.sev];
+    const popup = L.popup()
+      .setLatLng([lat, lng])
+      .setContent(`
+        <div class="popup-title">🛰️ GEE Scan Result</div>
+        <div class="popup-row"><span class="popup-key">NDVI Change</span><span class="popup-val">-${(Math.random()*0.4+0.1).toFixed(2)}</span></div>
+        <div class="popup-row"><span class="popup-key">Tree Cover Loss</span><span class="popup-val">${alert.area} km²</span></div>
+        <div class="popup-row"><span class="popup-key">Period</span><span class="popup-val">Last 30 days</span></div>
+        <span class="popup-sev" style="background:${color}22;color:${color}">${alert.sev.toUpperCase()}</span>
+      `)
+      .openOn(map);
+  }, 1800);
+}
+
+// ─── AI ANALYSIS ──────────────────────────────────────────
+async function runAIAnalysis() {
+  const btn = document.getElementById('analyze-btn');
+  const output = document.getElementById('ai-output');
+  const data = REGIONS[currentRegion];
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing...';
+  output.className = 'ai-content loading';
+  output.innerHTML = '<div class="spinner"></div> Claude AI analyze kar raha hai...';
+
+  const alertSummary = data.alerts.map(a =>
+    `${a.cause} at (${a.lat.toFixed(2)}, ${a.lng.toFixed(2)}): ${a.area} km² ${a.sev} severity, ${a.date}`
+  ).join('\n');
+
+  const prompt = `You are a forest conservation AI analyst. Analyze this deforestation data from ${currentRegion}:
+
+Total area lost in 30 days: ${data.area} km²
+Number of active alerts: ${data.alerts.length}
+Detection confidence: ${data.confidence}%
+
+Alerts:
+${alertSummary}
+
+Give a brief, urgent analysis in 3-4 sentences covering:
+1. Severity assessment
+2. Primary cause
+3. Environmental impact
+4. Recommended action
+
+Keep it concise and impactful. Use specific numbers. Respond in the same language as the user (Urdu/English mix is fine).`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const json = await res.json();
+    const text = json.content?.[0]?.text || 'Analysis unavailable.';
+
+    output.className = 'ai-content';
+    output.innerHTML = text.replace(/\n/g, '<br>');
+  } catch (err) {
+    output.className = 'ai-content';
+    output.innerHTML = `⚠️ API Error: ${err.message}. Make sure you are running this from Claude.ai artifacts.`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = '🌿 Analyze Deforestation';
+}
+
+// ─── REGION BUTTONS ───────────────────────────────────────
+document.querySelectorAll('.region-btn').forEach(btn => {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.region-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+
+    const lat = parseFloat(this.dataset.lat);
+    const lng = parseFloat(this.dataset.lng);
+    const zoom = parseInt(this.dataset.zoom);
+    const name = this.dataset.name;
+
+    map.setView([lat, lng], zoom);
+    document.getElementById('map-region-label').textContent = `🌎 ${name}`;
+    document.getElementById('lat').value = lat;
+    document.getElementById('lng').value = lng;
+    loadRegion(name);
+  });
+});
+
+// ─── LIVE ALERT SIMULATION ────────────────────────────────
+function simulateLiveAlert() {
+  const data = REGIONS[currentRegion];
+  const randomAlert = data.alerts[Math.floor(Math.random() * data.alerts.length)];
+
+  // Flash the alert count
+  const el = document.getElementById('stat-alerts');
+  el.style.color = '#ef4444';
+  setTimeout(() => el.style.color = '', 1000);
+}
+
+setInterval(simulateLiveAlert, 12000);
+
+// ─── INIT ─────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', initMap);
+</script>
+
+<style>
+@keyframes pulse-marker {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.2); }
+}
+
+footer.dev-footer {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  z-index: 9999;
+  background: rgba(10,15,10,0.97);
+  border-top: 1px solid var(--border);
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  backdrop-filter: blur(12px);
+  gap: 12px;
+}
+
+.dev-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dev-badge {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.dev-names {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent2);
+  letter-spacing: 0.2px;
+}
+
+.dev-names span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  margin: 0 6px;
+}
+
+.dev-right {
+  text-align: right;
+  line-height: 1.5;
+}
+
+.dev-role {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+.dev-uni {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.5px;
+}
+
+/* Push map up so footer doesn't overlap */
+.main { padding-bottom: 42px; }
+</style>
+
+<footer class="dev-footer">
+  <div class="dev-left">
+    <div class="dev-badge">🤖 Developed By</div>
+    <div class="dev-names">
+      Ali Muhammad Mahar
+      <span>&amp;</span>
+      Asif Ali Qazi
+    </div>
+  </div>
+  <div class="dev-right">
+    <div class="dev-role">Undergraduate Researchers in Artificial Intelligence</div>
+    <div class="dev-uni">🎓 Iqra University</div>
+  </div>
+</footer>
+
+</body>
+</html>
